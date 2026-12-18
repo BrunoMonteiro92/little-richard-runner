@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fuga de Little Richard — Artes</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎨</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+  <style>
+    body { margin: 0; padding: 24px; background: #2b2430; color: #f3eed6; font-family: "Press Start 2P", monospace; }
+    h1 { font-size: 18px; color: #e98a3c; margin: 0 0 8px; }
+    h2 { font-size: 12px; color: #c6a3f7; margin: 32px 0 12px; }
+    p { font-size: 9px; line-height: 1.8; color: #b7aebb; max-width: 760px; }
+    a { color: #f3eed6; }
+    .grid { display: flex; flex-wrap: wrap; gap: 16px; }
+    figure { margin: 0; padding: 12px; background: #ebe6dc; display: flex; flex-direction: column; align-items: center; gap: 10px; box-shadow: 0 4px 0 #9fb07a; }
+    figcaption { font-size: 8px; color: #2b2430; text-align: center; max-width: 180px; line-height: 1.6; }
+    canvas { image-rendering: pixelated; display: block; }
+    .strip { overflow-x: auto; background: #1b1520; padding: 8px; }
+  </style>
+</head>
+<body>
+  <h1>FUGA DE LITTLE RICHARD — ARTES</h1>
+  <p>Todos os sprites são pixel art desenhada no código (<code>js/sprites.js</code>) e mostrados aqui ampliados 6×. <a href="index.html">← voltar ao jogo</a></p>
+
+  <h2>PERSONAGENS</h2>
+  <div class="grid" id="chars"></div>
+
+  <h2>OBSTÁCULOS E PROJÉTEIS</h2>
+  <div class="grid" id="props"></div>
+
+  <h2>CENÁRIO — CASA DO LUCIORITO (2×)</h2>
+  <div class="strip" id="scenery"></div>
+
+  <script src="js/sprites.js"></script>
+  <script src="js/scenery.js"></script>
+  <script>
+    (function () {
+      const SCALE = 6;
+      const groups = {
+        chars: ['richardCorre1', 'richardCorre2', 'richardPulo', 'richardAbaixa1', 'richardPose',
+          'lucioCorre1', 'lucioCorre2', 'lucioGrita', 'nonnaCorre1', 'nonnaCorre2', 'nonnaChoque', 'monstrinho'],
+        props: ['pratoFrente', 'pratoBorda', 'pratoGrande', 'chinelo', 'colher',
+          'cadeira', 'banqueta', 'vaso', 'cooler', 'pilhaPratos'],
+      };
+      for (const [id, names] of Object.entries(groups)) {
+        const box = document.getElementById(id);
+        for (const n of names) {
+          const src = SPRITES[n];
+          const cv = document.createElement('canvas');
+          cv.width = src.width * SCALE;
+          cv.height = src.height * SCALE;
+          const c = cv.getContext('2d');
+          c.imageSmoothingEnabled = false;
+          c.drawImage(src, 0, 0, cv.width, cv.height);
+          const fig = document.createElement('figure');
+          const cap = document.createElement('figcaption');
+          cap.textContent = SPRITE_DEFS[n].label;
+          fig.append(cv, cap);
+          box.append(fig);
+        }
+      }
+      function drawScenery() {
+        const GY = 128;
+        const far = SCENERY.makeFar(GY);
+        const mid = SCENERY.makeMid();
+        const cv = document.createElement('canvas');
+        cv.width = far.width;
+        cv.height = 144;
+        const c = cv.getContext('2d');
+        c.drawImage(far, 0, 0);
+        SCENERY.drawStrip(c, mid, 0, 8, cv.width);
+        SCENERY.drawFloor(c, 0, GY, cv.width, 144);
+        cv.style.width = cv.width * 2 + 'px';
+        cv.style.height = cv.height * 2 + 'px';
+        const box = document.getElementById('scenery');
+        box.replaceChildren(cv);
+      }
+      drawScenery();
+      if (document.fonts) document.fonts.load('8px "Press Start 2P"').then(drawScenery).catch(() => {});
+    })();
+  </script>
+</body>
+</html>

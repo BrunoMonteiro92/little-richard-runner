@@ -1,0 +1,94 @@
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  min-height: 100%;
+  background: #2b2430;
+  color: #f3eed6;
+  font-family: "Press Start 2P", monospace;
+}
+
+body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 8px;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+main {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.screen {
+  padding: 4px;
+  background: #1b1520;
+  box-shadow: 0 0 0 4px #cf5f1f, 0 8px 0 4px #8e3a12;
+}
+
+canvas {
+  display: block;
+  width: 768px;
+  height: 288px;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  touch-action: none;
+  cursor: pointer;
+}
+
+.help {
+  margin: 0;
+  max-width: 90vw;
+  font-size: 9px;
+  line-height: 1.8;
+  text-align: center;
+  color: #b7aebb;
+}
+
+.bar {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+button, .bar a {
+  font: inherit;
+  font-size: 10px;
+  padding: 10px 14px;
+  border: 0;
+  color: #1b1520;
+  background: #f3eed6;
+  box-shadow: 0 4px 0 #9fb07a;
+  cursor: pointer;
+  text-decoration: none;
+}
+button:active, .bar a:active { transform: translateY(3px); box-shadow: 0 1px 0 #9fb07a; }
+
+.touch { display: none; gap: 16px; width: 100%; }
+.touch button {
+  flex: 1;
+  font-size: 14px;
+  padding: 22px 10px;
+  background: #c6a3f7;
+  box-shadow: 0 5px 0 #9b74d4;
+  touch-action: none;
+}
+
+@media (pointer: coarse) {
+  .touch { display: flex; }
+  .help { display: none; }
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}

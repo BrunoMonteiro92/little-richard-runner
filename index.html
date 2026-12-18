@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+  <title>Fuga de Little Richard</title>
+  <meta name="description" content="Jogo arcade da confra: o Little Richard quebrou o prato da Nonna na casa do Luciorito. Corre!">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍽️</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <main>
+    <h1 class="sr-only">Fuga de Little Richard</h1>
+    <div class="screen">
+      <canvas id="game" width="384" height="144" aria-label="Jogo Fuga de Little Richard"></canvas>
+    </div>
+    <div class="touch">
+      <button id="btnDuck" type="button">▼ ABAIXAR</button>
+      <button id="btnJump" type="button">▲ PULAR</button>
+    </div>
+    <p class="help">ESPAÇO / ↑ pula (segure p/ pular mais alto) · ↓ abaixa · M liga/desliga o som</p>
+    <nav class="bar">
+      <button id="btnMute" type="button">SOM: ON</button>
+      <a href="sprites.html">VER AS ARTES</a>
+    </nav>
+  </main>
+  <script src="js/sprites.js"></script>
+  <script src="js/scenery.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>

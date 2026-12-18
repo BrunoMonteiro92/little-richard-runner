@@ -1,0 +1,94 @@
+/*
+ * Fuga de Little Richard — efeitos sonoros 8-bit com WebAudio (sem arquivos de áudio).
+ */
+(function (root) {
+  'use strict';
+
+  const MUTE_KEY = 'fugaDaNonna.mudo';
+  let ac = null;
+  let muted = false;
+  try { muted = localStorage.getItem(MUTE_KEY) === '1'; } catch (e) { /* sem storage */ }
+
+  function audio() {
+    if (!ac) {
+      const AC = root.AudioContext || root.webkitAudioContext;
+      if (!AC) return null;
+      ac = new AC();
+    }
+    if (ac.state === 'suspended') ac.resume();
+    return ac;
+  }
+
+  function tone(freq, dur, { type = 'square', vol = 0.06, to = null, delay = 0 } = {}) {
+    if (muted) return;
+    const a = audio();
+    if (!a) return;
+    const t0 = a.currentTime + delay;
+    const osc = a.createOscillator();
+    const g = a.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t0);
+    if (to) osc.frequency.exponentialRampToValueAtTime(to, t0 + dur);
+    g.gain.setValueAtTime(vol, t0);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    osc.connect(g).connect(a.destination);
+    osc.start(t0);
+    osc.stop(t0 + dur + 0.02);
+  }
+
+  function noise(dur, { vol = 0.2, freq = 2500, delay = 0 } = {}) {
+    if (muted) return;
+    const a = audio();
+    if (!a) return;
+    const t0 = a.currentTime + delay;
+    const len = Math.floor(a.sampleRate * dur);
+    const buf = a.createBuffer(1, len, a.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2);
+    const src = a.createBufferSource();
+    src.buffer = buf;
+    const f = a.createBiquadFilter();
+    f.type = 'highpass';
+    f.frequency.value = freq;
+    const g = a.createGain();
+    g.gain.value = vol;
+    src.connect(f).connect(g).connect(a.destination);
+    src.start(t0);
+  }
+
+  root.SFX = {
+    unlock() { audio(); },
+    jump() { tone(320, 0.12, { to: 680 }); },
+    point() {
+      tone(880, 0.07, { vol: 0.05 });
+      tone(1320, 0.12, { vol: 0.05, delay: 0.07 });
+    },
+    crash() { // prato quebrando
+      noise(0.45, { vol: 0.35, freq: 2200 });
+      noise(0.25, { vol: 0.2, freq: 5000, delay: 0.06 });
+      tone(2400, 0.09, { type: 'triangle', vol: 0.08, to: 1200 });
+      tone(1900, 0.12, { type: 'triangle', vol: 0.06, to: 900, delay: 0.05 });
+      tone(2800, 0.08, { type: 'triangle', vol: 0.05, to: 1600, delay: 0.11 });
+    },
+    warn() {
+      tone(988, 0.05, { vol: 0.05 });
+      tone(988, 0.05, { vol: 0.05, delay: 0.09 });
+    },
+    toss() { tone(520, 0.18, { type: 'sawtooth', vol: 0.03, to: 180 }); },
+    sparkle() { // chegada do monstrinho
+      [1568, 2093, 1760, 2637].forEach((f, i) => tone(f, 0.08, { type: 'triangle', vol: 0.04, delay: i * 0.07 }));
+    },
+    bonus() {
+      [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, 0.09, { vol: 0.05, delay: i * 0.06 }));
+    },
+    over() {
+      [392, 330, 262, 196].forEach((f, i) => tone(f, 0.16, { vol: 0.05, delay: 0.25 + i * 0.14 }));
+    },
+    toggleMute() {
+      muted = !muted;
+      try { localStorage.setItem(MUTE_KEY, muted ? '1' : '0'); } catch (e) { /* sem storage */ }
+      return muted;
+    },
+    isMuted() { return muted; },
+  };
+})(window);
