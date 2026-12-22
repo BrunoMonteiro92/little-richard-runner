@@ -43,6 +43,13 @@
   const SPEED_MAX = 400;
   const ACCEL = 4.2; // px/s por segundo
 
+  // Modos de jogo: o hardcore tem 2x a velocidade e 2x os pontos
+  const MODES = {
+    normal: { label: 'NORMAL', mult: 1, color: '#3a7bd5' },
+    hardcore: { label: 'HARDCORE', mult: 2, color: '#d42a2a' },
+  };
+  const MODE_KEY = 'fugaDaNonna.modo';
+
   const OBSTACLES = [
     { sprite: 'cadeira', weight: 3, max: 1 },
     { sprite: 'banqueta', weight: 2, max: 1 },
@@ -75,7 +82,16 @@
     quip: '',
     newRecord: false,
   };
-  try { game.hi = Number(localStorage.getItem(HI_KEY)) || 0; } catch (e) { /* sem storage */ }
+  game.mode = 'normal';
+  try { if (localStorage.getItem(MODE_KEY) === 'hardcore') game.mode = 'hardcore'; } catch (e) { /* sem storage */ }
+  const mode = () => MODES[game.mode];
+  const hard = () => game.mode === 'hardcore';
+  const hiKey = (m) => (m === 'hardcore' ? `${HI_KEY}.hardcore` : HI_KEY); // recorde separado por modo
+  function loadHi() {
+    game.hi = 0;
+    try { game.hi = Number(localStorage.getItem(hiKey(game.mode))) || 0; } catch (e) { /* sem storage */ }
+  }
+  loadHi();
 
   const input = { jumpHeld: false, downHeld: false, jumpBuffer: 0 };
   let player, obstacles, projectiles, particles, popups = [], bonus, nonna, lucio, spawnDist, nextBonusAt, blockSpawn;
@@ -87,15 +103,15 @@
     particles = [];
     bonus = null;
     popups = [];
-    nonna = { x: 8, windup: 0, item: null, cooldown: rand(3, 5) };
+    nonna = { x: 8, windup: 0, item: null, cooldown: rand(3, 5), laser: null };
     lucio = { x: 40, shout: 0 };
-    game.speed = SPEED_START;
+    game.speed = SPEED_START * mode().mult;
     game.elapsed = 0;
     game.score = 0;
-    game.nextMilestone = 100;
+    game.nextMilestone = 100 * mode().mult;
     game.newRecord = false;
     spawnDist = 220;
-    nextBonusAt = rand(600, 1000);
+    nextBonusAt = rand(600, 1000) * mode().mult;
     blockSpawn = false;
   }
   resetRun();
@@ -133,6 +149,9 @@
       input.downHeld = true;
     } else if (e.code === 'KeyM') {
       toggleMute();
+    } else if (['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD', 'KeyH'].includes(e.code)) {
+      e.preventDefault();
+      toggleMode();
     }
   });
   window.addEventListener('keyup', (e) => {
@@ -155,6 +174,23 @@
   }
   holdButton('btnJump', pressJump, releaseJump);
   holdButton('btnDuck', () => { SFX.unlock(); input.downHeld = true; }, () => { input.downHeld = false; });
+
+  const modeBtn = document.getElementById('btnMode');
+  function renderMode() {
+    document.body.classList.toggle('hardcore', hard());
+    if (modeBtn) modeBtn.textContent = `MODO: ${mode().label}`;
+  }
+  function toggleMode() {
+    if (game.state !== 'title' && game.state !== 'over') return; // não troca no meio da corrida
+    game.mode = hard() ? 'normal' : 'hardcore';
+    try { localStorage.setItem(MODE_KEY, game.mode); } catch (e) { /* sem storage */ }
+    loadHi();
+    renderMode();
+    SFX.unlock();
+    if (hard()) SFX.warn(); else SFX.point();
+  }
+  if (modeBtn) modeBtn.addEventListener('click', (e) => { e.currentTarget.blur(); toggleMode(); });
+  renderMode();
 
   const muteBtn = document.getElementById('btnMute');
   function renderMute() { if (muteBtn) muteBtn.textContent = SFX.isMuted() ? 'SOM: OFF' : 'SOM: ON'; }
@@ -245,11 +281,13 @@
     game.shake = 0.35;
     burst(player.x + 12, player.y - 12, 18, SHARD_COLORS, { speed: 140, up: 200 });
     game.quip = pick(QUIPS);
+    game.runMode = game.mode;
     if (game.score > game.hi) {
       game.hi = Math.floor(game.score);
       game.newRecord = true;
-      try { localStorage.setItem(HI_KEY, String(game.hi)); } catch (e) { /* sem storage */ }
+      try { localStorage.setItem(hiKey(game.mode), String(game.hi)); } catch (e) { /* sem storage */ }
     }
+    game.runHi = game.hi;
     player.ducking = false;
     setState('over');
   }
@@ -280,7 +318,33 @@
     player.invuln = Math.max(0, player.invuln - dt);
   }
 
+  // Laser dos olhos da Nonna (só no hardcore): carrega, mira e dispara na altura da cabeça
+  const LASER_CHARGE = 0.95;
+  const LASER_FIRE = 0.32;
+  const LASER_Y = GY - 19; // altura dos olhos da Nonna
+  function laserBox() {
+    return { x: nonna.x + 14, y: LASER_Y - 2, w: W, h: 3 };
+  }
+  function updateLaser(dt) {
+    const L = nonna.laser;
+    L.t += dt;
+    if (L.phase === 'charge' && L.t >= LASER_CHARGE) {
+      L.phase = 'fire';
+      L.t = 0;
+      game.shake = 0.18;
+      SFX.laserFire();
+      burst(nonna.x + 14, LASER_Y, 10, ['#ff3030', '#ffb0a0', '#ffffff'], { speed: 60, up: 80, grav: 200, life: 0.5 });
+    } else if (L.phase === 'fire' && L.t >= LASER_FIRE) {
+      nonna.laser = null;
+      nonna.cooldown = rand(2.2, 4.5) * (SPEED_START / game.speed + 0.5);
+    }
+  }
+
   function updateNonna(dt) {
+    if (nonna.laser) {
+      updateLaser(dt);
+      return;
+    }
     if (nonna.windup > 0) {
       nonna.windup -= dt;
       if (nonna.windup <= 0) {
@@ -293,12 +357,17 @@
       }
       return;
     }
-    if (game.score < 250) return;
+    if (game.score < 250 * mode().mult) return;
     nonna.cooldown -= dt;
     if (nonna.cooldown <= 0 && !bonus && !obstacleInWindow(0.1, 1.9)) {
+      blockSpawn = true;
+      if (hard() && (nonna.laserOnly || Math.random() < 0.35)) {
+        nonna.laser = { phase: 'charge', t: 0 };
+        SFX.laserCharge();
+        return;
+      }
       nonna.windup = 0.75;
       nonna.item = pick(THROWABLES);
-      blockSpawn = true;
       SFX.warn();
     }
   }
@@ -355,12 +424,13 @@
 
     // ---- play
     game.elapsed += dt;
-    game.speed = Math.min(SPEED_MAX, SPEED_START + ACCEL * game.elapsed);
+    const m = mode().mult;
+    game.speed = Math.min(SPEED_MAX * m, (SPEED_START + ACCEL * game.elapsed) * m);
     const dx = game.speed * dt;
     game.scroll += dx;
-    game.score += dx * 0.06;
+    game.score += dx * 0.06 * m;
     if (game.score >= game.nextMilestone) {
-      game.nextMilestone += 100;
+      game.nextMilestone += 100 * m;
       game.milestoneFlash = 0.8;
       SFX.point();
     }
@@ -382,7 +452,7 @@
       p.spin += dt;
     }
     projectiles = projectiles.filter((p) => p.x < W + 20);
-    if (blockSpawn && nonna.windup <= 0 && projectiles.every((p) => p.x > PX + 30)) {
+    if (blockSpawn && !nonna.laser && nonna.windup <= 0 && projectiles.every((p) => p.x > PX + 30)) {
       blockSpawn = false;
       spawnDist = Math.max(spawnDist, game.speed * 0.35);
     }
@@ -412,12 +482,14 @@
     if (bonus) {
       const b = bonusBox();
       if (overlap(pb, b)) {
-        game.score += 500;
-        game.nextMilestone = (Math.floor(game.score / 100) + 1) * 100; // sem bipar 5 marcos seguidos
+        const prize = 500 * mode().mult;
+        const step = 100 * mode().mult;
+        game.score += prize;
+        game.nextMilestone = (Math.floor(game.score / step) + 1) * step; // sem bipar vários marcos seguidos
         player.invuln = 5;
         SFX.bonus();
         burst(b.x + b.w / 2, b.y + b.h / 2, 30, STAR_COLORS, { speed: 130, up: 190, grav: 250, life: 1.1 });
-        popups.push({ text: '+500', x: b.x + b.w / 2, y: b.y - 4, t: 0 });
+        popups.push({ text: `+${prize}`, x: b.x + b.w / 2, y: b.y - 4, t: 0 });
         bonus = null;
       }
     }
@@ -425,6 +497,7 @@
       for (const o of obstacles) {
         if (overlap(pb, { x: o.x + 2, y: GY - o.h + 2, w: o.w - 4, h: o.h - 2 })) return gameOver();
       }
+      if (nonna.laser && nonna.laser.phase === 'fire' && nonna.laser.t > 0.03 && overlap(pb, laserBox())) return gameOver();
       for (const p of projectiles) {
         if (overlap(pb, { x: p.x + 1, y: p.y - p.h + 1, w: p.w - 2, h: p.h - 2 })) return gameOver();
       }
@@ -453,7 +526,7 @@
         burst(introPlate.x + 12, GY - 2, 26, SHARD_COLORS, { speed: 150, up: 210 });
       }
     }
-    if (t >= INTRO.run) game.scroll += lerp(0, SPEED_START, (t - INTRO.run) / (INTRO.end - INTRO.run)) * dt;
+    if (t >= INTRO.run) game.scroll += lerp(0, SPEED_START * mode().mult, (t - INTRO.run) / (INTRO.end - INTRO.run)) * dt;
     updateParticles(dt, 0);
     if (t >= INTRO.end) startPlay();
   }
@@ -504,20 +577,110 @@
     ctx.fillRect(x, y, w, h);
   }
 
+  // silhueta clara 1px em volta do sprite, para os obstáculos não sumirem no escuro do hardcore
+  const outlineCache = {};
+  function outline(name) {
+    if (outlineCache[name]) return outlineCache[name];
+    const img = SP[name];
+    const cv = document.createElement('canvas');
+    cv.width = img.width + 2;
+    cv.height = img.height + 2;
+    const c = cv.getContext('2d');
+    for (const [dx, dy] of [[0, 1], [2, 1], [1, 0], [1, 2], [0, 0], [2, 0], [0, 2], [2, 2]]) c.drawImage(img, dx, dy);
+    c.globalCompositeOperation = 'source-in';
+    c.fillStyle = '#ffd9c6';
+    c.fillRect(0, 0, cv.width, cv.height);
+    outlineCache[name] = cv;
+    return cv;
+  }
+  function drawObstacles() {
+    for (const o of obstacles) {
+      if (hard()) ctx.drawImage(outline(o.sprite), Math.round(o.x) - 1, GY - o.h - 1);
+      spr(o.sprite, o.x, GY);
+    }
+  }
+
   function drawBackground() {
     SCN.drawStrip(ctx, far, game.scroll * 0.3, 0, W);
     SCN.drawStrip(ctx, mid, game.scroll * 0.6, 8, W);
     SCN.drawFloor(ctx, game.scroll, GY, W, H);
+    if (hard()) drawHardcoreTint();
+  }
+
+  // casa escura e avermelhada, com vinheta e um pulsar lento
+  function drawHardcoreTint() {
+    ctx.save();
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.fillStyle = '#b4505c';
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+    const pulse = 0.26 + Math.sin(game.t * 2.2) * 0.05;
+    ctx.fillStyle = `rgba(28, 0, 8, ${pulse})`;
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = 'rgba(12, 0, 4, 0.06)';
+    for (let i = 1; i <= 10; i++) {
+      ctx.fillRect(0, 0, W, i * 2); // topo
+      ctx.fillRect(0, 0, i * 3, H); // esquerda
+      ctx.fillRect(W - i * 3, 0, i * 3, H); // direita
+    }
+  }
+
+  // desenha a Nonna / o Luciorito; no hardcore os olhos brilham vermelho de ódio
+  function sprChar(name, x, y) {
+    const evil = `${name}Odio`;
+    if (!hard() || !SP[evil]) return spr(name, x, y);
+    spr(evil, x, y);
+    const img = SP[evil];
+    const left = Math.round(x);
+    const top = Math.round(y - img.height);
+    const glow = 0.45 + Math.sin(game.t * 9) * 0.2;
+    for (const [ex, ey] of window.SPRITE_DEFS[evil].eyes) {
+      pixelDisc(left + ex, top + ey, 2, `rgba(255, 30, 30, ${glow * 0.55})`);
+      ctx.fillStyle = `rgba(255, 60, 40, ${glow * 0.6})`;
+      ctx.fillRect(left + ex - 3, top + ey, 7, 1); // reflexo horizontal
+      ctx.fillStyle = '#ff6a5a';
+      ctx.fillRect(left + ex, top + ey, 1, 1);
+    }
   }
 
   function runFrame(base, k) { return `${base}${Math.floor(k) % 2 ? 2 : 1}`; }
   // Luciorito gritando enquanto corre: alterna pernas abertas / fechadas
   function lucioShoutFrame(k) { return Math.floor(k) % 2 ? 'lucioGrita' : 'lucioGritaCorre'; }
 
+  function drawLaser() {
+    const L = nonna.laser;
+    if (!L) return;
+    const ox = nonna.x + 14;
+    if (L.phase === 'charge') {
+      const k = L.t / LASER_CHARGE; // 0 → 1
+      // olhos carregando
+      const r = 1 + Math.round(k * 4);
+      for (const ex of [9, 13]) pixelDisc(nonna.x + ex, LASER_Y, r, `rgba(255, 40, 40, ${0.25 + k * 0.35})`);
+      // mira tracejada piscando, cada vez mais rápida
+      if (Math.floor(L.t * (8 + k * 20)) % 2 === 0) {
+        ctx.fillStyle = `rgba(255, 60, 60, ${0.35 + k * 0.4})`;
+        const dash = Math.floor(game.t * 60) % 8;
+        for (let x = ox + dash; x < W; x += 8) ctx.fillRect(x, LASER_Y - 1, 4, 1);
+      }
+      txt('!!', nonna.x + 3, GY - 44, { color: '#ff3030', shadow: '#1b1520' });
+      return;
+    }
+    // feixe disparando
+    const fade = 1 - L.t / LASER_FIRE;
+    const j = Math.round(rand(-1, 1));
+    ctx.fillStyle = `rgba(255, 40, 40, ${0.35 * fade})`;
+    ctx.fillRect(ox, LASER_Y - 5 + j, W - ox, 9);
+    ctx.fillStyle = `rgba(255, 50, 50, ${0.95 * fade + 0.05})`;
+    ctx.fillRect(ox, LASER_Y - 2 + j, W - ox, 3);
+    ctx.fillStyle = `rgba(255, 245, 240, ${fade})`;
+    ctx.fillRect(ox, LASER_Y - 1 + j, W - ox, 1);
+    pixelDisc(ox, LASER_Y + j, 4, `rgba(255, 200, 190, ${0.8 * fade})`);
+  }
+
   function drawChasers(t) {
     const bob = (ph) => (Math.floor(t * 8 + ph) % 2 ? 1 : 0);
     // Nonna
-    spr(runFrame('nonnaCorre', t * 8), nonna.x, GY - bob(0));
+    sprChar(runFrame('nonnaCorre', t * 8), nonna.x, GY - bob(0));
     if (nonna.item) {
       const img = nonna.item === 'prato' ? SP.pratoFrente : SP[nonna.item];
       const wob = Math.sin(game.t * 30) * 1.5;
@@ -525,7 +688,7 @@
       txt('!', nonna.x + 17, GY - 44, { color: '#e83030', shadow: '#1b1520' });
     }
     // Luciorito
-    spr(lucio.shout > 0 ? lucioShoutFrame(t * 8) : runFrame('lucioCorre', t * 8 + 1), lucio.x, GY - bob(1));
+    sprChar(lucio.shout > 0 ? lucioShoutFrame(t * 8) : runFrame('lucioCorre', t * 8 + 1), lucio.x, GY - bob(1));
   }
 
   function pixelDisc(cx, cy, r, color) {
@@ -625,27 +788,45 @@
     const flash = game.milestoneFlash > 0 && Math.floor(game.milestoneFlash * 8) % 2;
     txt(`HI ${pad5(game.hi)}`, W - 52, 4, { align: 'right', color: '#6d6470' });
     if (!flash) txt(pad5(game.score), W - 4, 4, { align: 'right', shadow: '#ffffff' });
-    if (player.invuln > 0) txt(`BÔNUS! ${Math.ceil(player.invuln)}`, 4, 4, { color: '#8a5ad0', shadow: '#ffffff' });
+    let ly = 4;
+    if (hard()) {
+      txt('HARDCORE 2X', 4, ly, { color: '#ff4a3a', shadow: '#1b1520' });
+      ly += 10;
+    }
+    if (player.invuln > 0) txt(`BÔNUS! ${Math.ceil(player.invuln)}`, 4, ly, { color: '#8a5ad0', shadow: '#ffffff' });
   }
 
   function drawTitle() {
     drawBackground();
     const t = game.t;
-    spr('nonnaChoque', 40, GY);
-    spr('lucioGrita', 78, GY);
+    sprChar('nonnaChoque', 40, GY);
+    sprChar('lucioGrita', 78, GY);
     const img = SP.richardPose;
     spr('richardPose', 172, GY);
     spr('pratoGrande', 172 + (img.width - 24) / 2, GY - img.height - 1 + (Math.floor(t * 3) % 2));
     spr('monstrinho', 300, GY - (Math.floor(t * 4) % 2));
-    panel(64, 14, 256, 60);
-    txt('FUGA DE', W / 2, 19, { color: '#8e3a12', align: 'center' });
-    txt('LITTLE RICHARD', W / 2, 29, { size: 16, color: '#cf5f1f', align: 'center', shadow: '#1b1520' });
-    txt('A CONFRA NA CASA DO LUCIORITO', W / 2, 50, { align: 'center', color: '#5c4f60' });
-    if (game.hi > 0) txt(`RECORDE ${pad5(game.hi)}`, W / 2, 62, { align: 'center', color: '#8a7f8c' });
+    panel(56, 10, 272, 76);
+    txt('FUGA DE', W / 2, 14, { color: '#8e3a12', align: 'center' });
+    txt('LITTLE RICHARD', W / 2, 24, { size: 16, color: hard() ? '#d42a2a' : '#cf5f1f', align: 'center', shadow: '#1b1520' });
+    if (hard()) txt('2X VELOCIDADE  -  2X PONTOS', W / 2, 43, { align: 'center', color: '#a8202a' });
+    else txt('A CONFRA NA CASA DO LUCIORITO', W / 2, 43, { align: 'center', color: '#5c4f60' });
+    drawModeSelector(55);
+    txt(`RECORDE ${pad5(game.hi)}`, W / 2, 66, { align: 'center', color: '#8a7f8c' });
     if (Math.floor(t * 2) % 2 === 0) {
-      txt('ESPAÇO OU TOQUE PRA COMEÇAR', W / 2, 80, { align: 'center', shadow: '#ffffff' });
+      txt('ESPAÇO OU TOQUE PRA COMEÇAR', W / 2, 76, { align: 'center', color: INK });
     }
     drawParticles();
+  }
+
+  // "< MODO NORMAL >": setas do teclado ou botão MODO trocam
+  function drawModeSelector(y) {
+    const label = `MODO ${mode().label}`;
+    txt(label, W / 2, y, { align: 'center', color: mode().color });
+    ctx.font = `8px ${FONT}`;
+    const half = Math.ceil(ctx.measureText(label).width / 2);
+    const nudge = Math.floor(game.t * 3) % 2;
+    txt('<', W / 2 - half - 14 - nudge, y, { color: mode().color });
+    txt('>', W / 2 + half + 6 + nudge, y, { color: mode().color });
   }
 
   function drawIntro() {
@@ -658,11 +839,11 @@
 
     drawBackground();
     // Nonna
-    if (running) spr(runFrame('nonnaCorre', t * 8), nx, GY);
-    else spr(t > INTRO.crash ? 'nonnaChoque' : 'nonnaCorre2', nx, GY);
+    if (running) sprChar(runFrame('nonnaCorre', t * 8), nx, GY);
+    else sprChar(t > INTRO.crash ? 'nonnaChoque' : 'nonnaCorre2', nx, GY);
     // Luciorito
-    if (running) spr(lucioShoutFrame(t * 8), lx, GY);
-    else spr(t > 2.3 ? 'lucioGrita' : 'lucioCorre2', lx, GY);
+    if (running) sprChar(lucioShoutFrame(t * 8), lx, GY);
+    else sprChar(t > 2.3 ? 'lucioGrita' : 'lucioCorre2', lx, GY);
     // Richard
     if (t < INTRO.crash) spr('richardPose', rx, GY);
     else if (!running) spr('richardCorre2', rx + 2, GY);
@@ -685,11 +866,12 @@
 
   function drawPlay() {
     drawBackground();
-    for (const o of obstacles) spr(o.sprite, o.x, GY);
+    drawObstacles();
     if (bonus) drawBonus();
     drawChasers(game.elapsed);
     drawPlayer();
     drawProjectiles();
+    drawLaser();
     drawParticles();
     drawPopups();
     drawHUD();
@@ -697,23 +879,25 @@
 
   function drawOver() {
     drawBackground();
-    for (const o of obstacles) spr(o.sprite, o.x, GY);
+    drawObstacles();
     if (bonus) drawBonus();
-    spr('nonnaChoque', nonna.x, GY);
-    spr('lucioGrita', lucio.x, GY);
+    sprChar('nonnaChoque', nonna.x, GY);
+    sprChar('lucioGrita', lucio.x, GY);
     drawPlayer();
     drawProjectiles();
     drawParticles();
     drawHUD();
     if (game.t > 0.35) bubble('IL MIO PIATTO!', nonna.x + 9, GY - 28);
     if (game.t > 0.6) {
-      panel(52, 22, 280, 62);
-      txt('O PRATO DA NONNA!', W / 2, 28, { size: 16, color: '#cf3434', align: 'center', shadow: '#1b1520' });
-      txt(game.quip, W / 2, 50, { align: 'center', color: '#5c4f60' });
-      const rec = game.newRecord ? 'NOVO RECORDE!' : `RECORDE ${pad5(game.hi)}`;
-      txt(`PONTOS ${pad5(game.score)}   ${rec}`, W / 2, 62, { align: 'center', color: game.newRecord ? '#8a5ad0' : INK });
+      panel(40, 8, 304, 74);
+      txt('O PRATO DA NONNA!', W / 2, 13, { size: 16, color: '#cf3434', align: 'center', shadow: '#1b1520' });
+      txt(game.quip, W / 2, 34, { align: 'center', color: '#5c4f60' });
+      const runLabel = MODES[game.runMode].label;
+      const rec = game.newRecord ? 'NOVO RECORDE!' : `RECORDE ${pad5(game.runHi)}`;
+      txt(`${runLabel}: ${pad5(game.score)}   ${rec}`, W / 2, 46, { align: 'center', color: game.newRecord ? '#8a5ad0' : INK });
+      drawModeSelector(58);
       if (game.t > 0.7 && Math.floor(game.t * 2) % 2 === 0) {
-        txt('ESPAÇO OU TOQUE PRA TENTAR DE NOVO', W / 2, 74, { align: 'center', color: '#8a8478' });
+        txt('ESPAÇO OU TOQUE PRA TENTAR DE NOVO', W / 2, 70, { align: 'center', color: '#8a8478' });
       }
     }
   }
@@ -764,6 +948,13 @@
     get player() { return player; },
     forceBonus() { spawnBonus(); },
     get bonus() { return bonus; },
+    setScore(n) { game.score = n; game.nextMilestone = (Math.floor(n / (100 * mode().mult)) + 1) * 100 * mode().mult; },
+    forceLaser() {
+      game.mode = 'hardcore';
+      game.score = Math.max(game.score, 500);
+      nonna.cooldown = 0;
+      nonna.laserOnly = true;
+    },
     forceThrow() { nonna.cooldown = 0; game.score = Math.max(game.score, 250); },
     get obstacles() { return obstacles; },
     get projectiles() { return projectiles; },

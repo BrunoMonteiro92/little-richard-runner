@@ -28,6 +28,7 @@
     Q: '#bb5a3b', q: '#8a3f2a', // vaso de barro
     Z: '#d23a3a', z: '#e9e9e9', // cooler
     J: '#3a78c9', j: '#f0d04a', // chinelo
+    '@': '#ff2a2a', // olho vermelho de ódio (modo hardcore)
   };
 
   // ---------------------------------------------------------------- Richard
@@ -429,6 +430,20 @@
     cooler: { rows: COOLER, label: 'Cooler da cerveja' },
     pilhaPratos: { rows: PILHA, label: 'Pilha de pratos' },
   };
+
+  // Modo hardcore: variantes "Odio" da Nonna e do Luciorito com os olhos vermelhos.
+  // EYES guarda onde ficam os olhos (coluna, linha) para o brilho desenhado no jogo.
+  const EYES = {
+    nonna: [[9, 7], [13, 7]],
+    lucio: [[11, 6], [15, 6]],
+  };
+  for (const name of Object.keys(DEFS)) {
+    const who = name.startsWith('nonna') ? 'nonna' : name.startsWith('lucio') ? 'lucio' : null;
+    if (!who) continue;
+    const rows = DEFS[name].rows.map((row) => row.split(''));
+    for (const [cx, cy] of EYES[who]) rows[cy][cx] = '@';
+    DEFS[`${name}Odio`] = { rows: rows.map((r) => r.join('')), label: `${DEFS[name].label} (hardcore)`, eyes: EYES[who] };
+  }
 
   function buildSprite(rows, name) {
     const w = Math.max(...rows.map((r) => r.length));

@@ -56,6 +56,35 @@
     src.start(t0);
   }
 
+  // som de laser: frequência deslizando + vibrato (LFO) + volume com ataque e queda
+  function zap(from, to, dur, { type = 'sawtooth', vol = 0.1, attack = 0.01, vibRate = 0, vibDepth = 0, delay = 0 } = {}) {
+    if (muted) return;
+    const a = audio();
+    if (!a) return;
+    const t0 = a.currentTime + delay;
+    const osc = a.createOscillator();
+    const g = a.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(from, t0);
+    osc.frequency.exponentialRampToValueAtTime(to, t0 + dur);
+    if (vibRate) {
+      const lfo = a.createOscillator();
+      const depth = a.createGain();
+      lfo.frequency.value = vibRate;
+      depth.gain.value = vibDepth;
+      lfo.connect(depth).connect(osc.frequency);
+      lfo.start(t0);
+      lfo.stop(t0 + dur + 0.02);
+    }
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(vol, t0 + attack);
+    g.gain.setValueAtTime(vol, t0 + Math.max(attack, dur * 0.6));
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    osc.connect(g).connect(a.destination);
+    osc.start(t0);
+    osc.stop(t0 + dur + 0.02);
+  }
+
   root.SFX = {
     unlock() { audio(); },
     jump() { tone(320, 0.12, { to: 680 }); },
@@ -75,6 +104,16 @@
       tone(988, 0.05, { vol: 0.05, delay: 0.09 });
     },
     toss() { tone(520, 0.18, { type: 'sawtooth', vol: 0.03, to: 180 }); },
+    laserCharge() { // olhos da Nonna carregando: zumbido subindo, com tremido
+      zap(140, 1500, 0.92, { type: 'sawtooth', vol: 0.09, attack: 0.6, vibRate: 18, vibDepth: 25 });
+      zap(210, 2250, 0.92, { type: 'square', vol: 0.05, attack: 0.6, vibRate: 22, vibDepth: 35 });
+    },
+    laserFire() { // disparo do laser: "piuuuu" descendo, com vibrato e chiado
+      zap(2600, 110, 0.55, { type: 'sawtooth', vol: 0.2, vibRate: 32, vibDepth: 220 });
+      zap(1900, 160, 0.5, { type: 'square', vol: 0.12, vibRate: 26, vibDepth: 160, delay: 0.015 });
+      tone(90, 0.35, { type: 'triangle', vol: 0.18, to: 45 }); // pancada grave
+      noise(0.35, { vol: 0.22, freq: 2500 });
+    },
     sparkle() { // chegada do monstrinho
       [1568, 2093, 1760, 2637].forEach((f, i) => tone(f, 0.08, { type: 'triangle', vol: 0.04, delay: i * 0.07 }));
     },

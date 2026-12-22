@@ -18,6 +18,10 @@ A partir de 250 pontos a Nonna começa a arremessar coisas. Fique de olho no **!
 
 O recorde fica salvo no navegador.
 
+### Modo hardcore
+
+Na tela inicial ou no game over, troque o modo com `←` / `→` (ou o botão **MODO**). No **hardcore** tudo corre com **2x a velocidade** e cada metro vale **2x os pontos**. A Nonna começa a arremessar mais cedo, a casa fica escura e avermelhada, e os olhos da Nonna e do Luciorito brilham vermelho de ódio. Cada modo tem o seu próprio recorde.
+
 ## Rodando localmente
 
 O jogo é só HTML, CSS e JavaScript, sem build e sem dependências:

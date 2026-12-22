@@ -85,6 +85,10 @@ button:active, .bar a:active { transform: translateY(3px); box-shadow: 0 1px 0 #
   .help { display: none; }
 }
 
+/* modo hardcore */
+body.hardcore .screen { box-shadow: 0 0 0 4px #d42a2a, 0 8px 0 4px #6e0f16, 0 0 28px 6px rgba(212, 42, 42, 0.45); }
+body.hardcore #btnMode { background: #d42a2a; color: #fff3f0; box-shadow: 0 4px 0 #6e0f16; }
+
 .sr-only {
   position: absolute;
   width: 1px;
