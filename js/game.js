@@ -30,8 +30,10 @@
   // ------------------------------------------------------------- cenário
   let far = SCN.makeFar(GY);
   let mid = SCN.makeMid();
+  const farRuins = SCN.makeRuinsFar(GY);
+  let midRuins = SCN.makeRuinsMid();
   if (document.fonts && document.fonts.load) {
-    document.fonts.load(`8px ${FONT}`).then(() => { mid = SCN.makeMid(); }).catch(() => {});
+    document.fonts.load(`8px ${FONT}`).then(() => { mid = SCN.makeMid(); midRuins = SCN.makeRuinsMid(); }).catch(() => {});
   }
 
   // ----------------------------------------------------------- constantes
@@ -106,6 +108,7 @@
     nonna = { x: 8, windup: 0, item: null, cooldown: rand(3, 5), laser: null };
     lucio = { x: 40, shout: 0 };
     game.speed = SPEED_START * mode().mult;
+    game.ruined = false; // casa destruída (hardcore, depois da intro)
     game.elapsed = 0;
     game.score = 0;
     game.nextMilestone = 100 * mode().mult;
@@ -119,6 +122,7 @@
   function setState(s) {
     game.state = s;
     game.t = 0;
+    if (s === 'intro') resetIntroFx(); // (chamado só em tempo de jogo, depois de tudo inicializado)
   }
 
   // -------------------------------------------------------------- entrada
@@ -183,6 +187,7 @@
   function toggleMode() {
     if (game.state !== 'title' && game.state !== 'over') return; // não troca no meio da corrida
     game.mode = hard() ? 'normal' : 'hardcore';
+    if (game.state === 'over') game.ruined = hard(); // cenário acompanha o modo
     try { localStorage.setItem(MODE_KEY, game.mode); } catch (e) { /* sem storage */ }
     loadHi();
     renderMode();
@@ -269,6 +274,7 @@
   // ------------------------------------------------------------ atualizar
   function startPlay() {
     setState('play');
+    if (hard()) game.ruined = true;
     player.x = PX;
     player.y = GY;
     nonna.x = 8;
@@ -509,13 +515,59 @@
   // --------------------------------------------------------------- intro
   const INTRO = {
     richX: 210, lucioX: 120, nonnaX: 66,
-    drop: 1.15, crash: 1.4, run: 3.7, end: 4.3,
+    drop: 1.15, crash: 1.4, shout: [2.3, 3.1], fui: [3.1, 4.3], run: 3.7, end: 4.3,
   };
+  // hardcore: depois do "RICHAAARD!!!" a Nonna destrói a casa com lasers
+  const INTRO_HC = {
+    richX: 210, lucioX: 120, nonnaX: 66,
+    drop: 1.15, crash: 1.4, shout: [2.3, 3.1],
+    charge: 3.05, shots: [[3.3, 150, 14], [3.75, 300, 26], [4.2, 372, 50]], collapse: 4.6,
+    casa: [4.8, 5.5], fui: [5.5, 6.6], run: 6.0, end: 6.6,
+  };
+  const introTimeline = () => (hard() ? INTRO_HC : INTRO);
+  const DEBRIS = ['#6a5a56', '#3a302c', '#2a2020', '#ffb347', '#c83a14', '#ebe6dc'];
   let introPlate = null;
+  let introFx = null;
+  function resetIntroFx() {
+    introFx = { shots: INTRO_HC.shots.map(([t0, x, y]) => ({ t0, x, y, fired: false, hit: false })), booms: [], collapsed: false, flash: 0 };
+  }
+  const nonnaEye = (nx) => ({ x: nx + 11, y: GY - 19 });
+
+  function updateIntroDestruction(dt, t, IT) {
+    for (const sh of introFx.shots) {
+      if (!sh.fired && t >= sh.t0) {
+        sh.fired = true;
+        SFX.laserFire();
+      }
+      if (!sh.hit && t >= sh.t0 + 0.12) {
+        sh.hit = true;
+        introFx.booms.push({ x: sh.x, y: sh.y, t: 0 });
+        SFX.explode();
+        game.shake = 0.3;
+        burst(sh.x, sh.y, 22, DEBRIS, { speed: 140, up: 160, grav: 420, life: 1.3 });
+      }
+    }
+    for (const b of introFx.booms) b.t += dt;
+    introFx.booms = introFx.booms.filter((b) => b.t < 0.8);
+    if (!introFx.collapsed && t >= IT.collapse) {
+      introFx.collapsed = true;
+      game.ruined = true;
+      introFx.flash = 0.7;
+      game.shake = 0.7;
+      SFX.rumble();
+      for (let i = 0; i < 46; i++) { // entulho caindo do teto
+        particles.push({ x: rand(0, W), y: rand(-20, 10), vx: rand(-20, 20), vy: rand(20, 120), grav: 520, life: rand(0.9, 1.6), max: 1.6, color: pick(DEBRIS), size: Math.random() < 0.4 ? 2 : 1 });
+      }
+    }
+    introFx.flash = Math.max(0, introFx.flash - dt);
+  }
+
   function updateIntro(dt) {
     const t = game.t;
-    if (t < INTRO.drop) {
-      introPlate = { x: INTRO.richX - 1, y: GY - SP.richardPose.height - 1, vy: 0 };
+    const IT = introTimeline();
+    if (hard()) updateIntroDestruction(dt, t, IT);
+    if (t < IT.drop) {
+      introPlate = { x: IT.richX - 1, y: GY - SP.richardPose.height - 1, vy: 0 };
     } else if (introPlate && !introPlate.broken) {
       introPlate.vy += 900 * dt;
       introPlate.y += introPlate.vy * dt;
@@ -526,9 +578,9 @@
         burst(introPlate.x + 12, GY - 2, 26, SHARD_COLORS, { speed: 150, up: 210 });
       }
     }
-    if (t >= INTRO.run) game.scroll += lerp(0, SPEED_START * mode().mult, (t - INTRO.run) / (INTRO.end - INTRO.run)) * dt;
+    if (t >= IT.run) game.scroll += lerp(0, SPEED_START * mode().mult, (t - IT.run) / (IT.end - IT.run)) * dt;
     updateParticles(dt, 0);
-    if (t >= INTRO.end) startPlay();
+    if (t >= IT.end) startPlay();
   }
 
   // ------------------------------------------------------------- desenho
@@ -601,6 +653,15 @@
   }
 
   function drawBackground() {
+    if (game.ruined) {
+      SCN.drawStrip(ctx, farRuins, game.scroll * 0.3, 0, W);
+      SCN.drawRuinFires(ctx, farRuins, game.scroll * 0.3, GY, W, game.t + game.elapsed);
+      SCN.drawStrip(ctx, midRuins, game.scroll * 0.6, 8, W);
+      SCN.drawFloorRuins(ctx, game.scroll, GY, W, H);
+      drawEmbers();
+      drawVignette();
+      return;
+    }
     SCN.drawStrip(ctx, far, game.scroll * 0.3, 0, W);
     SCN.drawStrip(ctx, mid, game.scroll * 0.6, 8, W);
     SCN.drawFloor(ctx, game.scroll, GY, W, H);
@@ -617,11 +678,28 @@
     const pulse = 0.26 + Math.sin(game.t * 2.2) * 0.05;
     ctx.fillStyle = `rgba(28, 0, 8, ${pulse})`;
     ctx.fillRect(0, 0, W, H);
+    drawVignette();
+  }
+
+  function drawVignette() {
     ctx.fillStyle = 'rgba(12, 0, 4, 0.06)';
     for (let i = 1; i <= 10; i++) {
       ctx.fillRect(0, 0, W, i * 2); // topo
       ctx.fillRect(0, 0, i * 3, H); // esquerda
       ctx.fillRect(W - i * 3, 0, i * 3, H); // direita
+    }
+  }
+
+  // brasas e cinzas subindo no cenário destruído
+  function drawEmbers() {
+    const t = game.t + game.elapsed;
+    for (let i = 0; i < 26; i++) {
+      const sp = 10 + (i % 4) * 7;
+      const y = H - ((t * sp + i * 41) % (H + 10));
+      const x = (((i * 89) - game.scroll * (0.2 + (i % 3) * 0.15) + Math.sin(t * 2 + i) * 6) % W + W) % W;
+      const ember = i % 3 !== 0;
+      ctx.fillStyle = ember ? (Math.floor(t * 8 + i) % 2 ? '#ffb347' : '#ff6a2a') : 'rgba(180, 170, 165, 0.6)';
+      ctx.fillRect(Math.round(x), Math.round(y), 1, 1);
     }
   }
 
@@ -829,39 +907,83 @@
     txt('>', W / 2 + half + 6 + nudge, y, { color: mode().color });
   }
 
+  function drawIntroLasers(t, IT, nx) {
+    const eye = nonnaEye(nx);
+    // olhos carregando enquanto atira
+    if (t >= IT.charge && t < IT.collapse + 0.2) {
+      const r = 2 + Math.round(Math.abs(Math.sin(t * 14)) * 3);
+      for (const ex of [9, 13]) pixelDisc(nx + ex, eye.y, r, 'rgba(255, 40, 40, 0.45)');
+    }
+    for (const sh of introFx.shots) {
+      const age = t - sh.t0;
+      if (age < 0 || age > 0.32) continue;
+      const fade = 1 - age / 0.32;
+      const dx = sh.x - eye.x;
+      const dy = sh.y - eye.y;
+      const len = Math.hypot(dx, dy);
+      ctx.save();
+      ctx.translate(eye.x, eye.y);
+      ctx.rotate(Math.atan2(dy, dx));
+      ctx.fillStyle = `rgba(255, 40, 40, ${0.35 * fade})`;
+      ctx.fillRect(0, -4, len, 9);
+      ctx.fillStyle = `rgba(255, 50, 50, ${0.9 * fade + 0.1})`;
+      ctx.fillRect(0, -1, len, 3);
+      ctx.fillStyle = `rgba(255, 245, 240, ${fade})`;
+      ctx.fillRect(0, 0, len, 1);
+      ctx.restore();
+    }
+    for (const b of introFx.booms) {
+      const k = b.t / 0.8;
+      const r = Math.round(3 + k * 18);
+      pixelDisc(b.x, b.y, r, `rgba(60, 40, 36, ${0.6 * (1 - k)})`); // fumaça
+      pixelDisc(b.x, b.y, Math.round(r * 0.75), `rgba(255, 150, 40, ${1 - k})`);
+      pixelDisc(b.x, b.y, Math.round(r * 0.4), `rgba(255, 245, 200, ${1 - k})`);
+    }
+  }
+
   function drawIntro() {
     const t = game.t;
-    const k = (t - INTRO.run) / (INTRO.end - INTRO.run);
-    const rx = lerp(INTRO.richX, PX, k);
-    const lx = lerp(INTRO.lucioX, 40, k);
-    const nx = lerp(INTRO.nonnaX, 8, k);
-    const running = t >= INTRO.run;
+    const IT = introTimeline();
+    const k = (t - IT.run) / (IT.end - IT.run);
+    const rx = lerp(IT.richX, PX, k);
+    const lx = lerp(IT.lucioX, 40, k);
+    const nx = lerp(IT.nonnaX, 8, k);
+    const running = t >= IT.run;
+    const lasering = hard() && t >= IT.charge && t < IT.collapse + 0.4;
 
     drawBackground();
     // Nonna
     if (running) sprChar(runFrame('nonnaCorre', t * 8), nx, GY);
-    else sprChar(t > INTRO.crash ? 'nonnaChoque' : 'nonnaCorre2', nx, GY);
+    else if (lasering) sprChar('nonnaCorre2', nx, GY);
+    else sprChar(t > IT.crash ? 'nonnaChoque' : 'nonnaCorre2', nx, GY);
     // Luciorito
     if (running) sprChar(lucioShoutFrame(t * 8), lx, GY);
-    else sprChar(t > 2.3 ? 'lucioGrita' : 'lucioCorre2', lx, GY);
-    // Richard
-    if (t < INTRO.crash) spr('richardPose', rx, GY);
-    else if (!running) spr('richardCorre2', rx + 2, GY);
-    else spr(runFrame('richardCorre', t * 10), rx, GY);
+    else sprChar(t > IT.shout[0] ? 'lucioGrita' : 'lucioCorre2', lx, GY);
+    // Richard (no hardcore ele se abaixa apavorado durante os lasers)
+    if (t < IT.crash) spr('richardPose', rx, GY);
+    else if (running) spr(runFrame('richardCorre', t * 10), rx, GY);
+    else if (lasering) spr('richardAbaixa1', rx - 3, GY);
+    else spr('richardCorre2', rx + 2, GY);
     // prato
     if (introPlate && !introPlate.broken) {
       const img = SP.richardPose;
       ctx.drawImage(SP.pratoGrande, Math.round(introPlate.x + (img.width - 24) / 2), Math.round(introPlate.y - 5));
     }
+    if (hard()) drawIntroLasers(t, IT, nx);
     drawParticles();
 
     // falas
-    if (t > 0.15 && t < INTRO.drop) bubble('OLHA ESSE PRATO!', rx + 10, GY - 40);
-    if (t > INTRO.crash + 0.1 && t < 2.3) bubble('MAMMA MIA!!', nx + 9, GY - 28);
-    if (t > 2.3 && t < 3.1) bubble('RICHAAARD!!!', lx + 10, GY - 32);
-    if (t > 3.1 && t < INTRO.end) bubble('...FUI!', rx + 9, GY - 30);
+    if (t > 0.15 && t < IT.drop) bubble('OLHA ESSE PRATO!', rx + 10, GY - 40);
+    if (t > IT.crash + 0.1 && t < IT.shout[0]) bubble('MAMMA MIA!!', nx + 9, GY - 28);
+    if (t > IT.shout[0] && t < IT.shout[1]) bubble('RICHAAARD!!!', lx + 10, GY - 32);
+    if (IT.casa && t > IT.casa[0] && t < IT.casa[1]) bubble('MINHA CASA!!!', lx + 10, GY - 32);
+    if (t > IT.fui[0] && t < IT.fui[1]) bubble('...FUI!', rx + 9, GY - 30);
 
-    txt('ESPAÇO PULA A CENA', W - 4, H - 10, { align: 'right', color: '#8a8478' });
+    if (hard() && introFx.flash > 0) {
+      ctx.fillStyle = `rgba(255, 250, 240, ${introFx.flash / 0.7})`;
+      ctx.fillRect(0, 0, W, H);
+    }
+    txt('ESPAÇO PULA A CENA', W - 4, H - 10, { align: 'right', color: hard() ? '#d8b0a8' : '#8a8478' });
   }
 
   function drawPlay() {

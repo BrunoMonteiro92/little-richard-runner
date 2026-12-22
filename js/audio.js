@@ -36,7 +36,7 @@
     osc.stop(t0 + dur + 0.02);
   }
 
-  function noise(dur, { vol = 0.2, freq = 2500, delay = 0 } = {}) {
+  function noise(dur, { vol = 0.2, freq = 2500, delay = 0, filter = 'highpass' } = {}) {
     if (muted) return;
     const a = audio();
     if (!a) return;
@@ -48,7 +48,7 @@
     const src = a.createBufferSource();
     src.buffer = buf;
     const f = a.createBiquadFilter();
-    f.type = 'highpass';
+    f.type = filter;
     f.frequency.value = freq;
     const g = a.createGain();
     g.gain.value = vol;
@@ -113,6 +113,16 @@
       zap(1900, 160, 0.5, { type: 'square', vol: 0.12, vibRate: 26, vibDepth: 160, delay: 0.015 });
       tone(90, 0.35, { type: 'triangle', vol: 0.18, to: 45 }); // pancada grave
       noise(0.35, { vol: 0.22, freq: 2500 });
+    },
+    explode() { // explosão do laser acertando a casa
+      noise(0.7, { vol: 0.5, freq: 900, filter: 'lowpass' });
+      noise(0.25, { vol: 0.18, freq: 2500 });
+      tone(130, 0.5, { type: 'triangle', vol: 0.25, to: 35 });
+    },
+    rumble() { // casa desabando
+      noise(1.6, { vol: 0.6, freq: 350, filter: 'lowpass' });
+      noise(1.0, { vol: 0.2, freq: 1500, filter: 'lowpass', delay: 0.15 });
+      tone(70, 1.4, { type: 'sawtooth', vol: 0.12, to: 28 });
     },
     sparkle() { // chegada do monstrinho
       [1568, 2093, 1760, 2637].forEach((f, i) => tone(f, 0.08, { type: 'triangle', vol: 0.04, delay: i * 0.07 }));

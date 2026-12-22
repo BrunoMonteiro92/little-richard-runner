@@ -280,6 +280,207 @@
     }
   }
 
+  // ======================================================= pós-apocalipse
+  // (modo hardcore, depois que a Nonna destrói a casa com os lasers)
+  // focos de incêndio das ruínas: ficam fora da faixa estática e são
+  // desenhados a cada frame (drawRuinFires) para as chamas tremularem
+  const RUIN_FIRES = [[28, 14], [182, 10], [330, 16], [418, 9], [590, 13], [660, 11]];
+  const FIRE_BASE = 12; // altura do monte de entulho
+  function drawFire(c, x, base, h, t, seed) {
+    const hh = h * (0.82 + 0.18 * Math.sin(t * 7 + seed));
+    // brilho em volta
+    c.fillStyle = `rgba(255, 120, 40, ${0.14 + 0.06 * Math.sin(t * 9 + seed)})`;
+    c.beginPath();
+    c.arc(x + 0.5, base - hh * 0.4, hh * 0.9, 0, Math.PI * 2);
+    c.fill();
+    // três camadas: vermelho por fora, laranja, miolo amarelo
+    for (const [col, k] of [['#c83a14', 1], ['#f07a22', 0.65], ['#ffd25a', 0.35]]) {
+      const lh = Math.round(hh * Math.min(1, k + 0.25));
+      for (let y = 0; y < lh; y++) {
+        const p = y / lh;
+        const wob = Math.sin(t * 11 + y * 0.8 + seed) * p * 1.8;
+        const half = Math.max(0, Math.round((1 - p) * (h / 3) * k + 0.3));
+        rect(c, col, Math.round(x - half + wob), base - y, half * 2 + 1, 1);
+      }
+    }
+    // fagulhas subindo
+    for (let i = 0; i < 3; i++) {
+      const ph = (t * 1.4 + seed * 0.37 + i / 3) % 1;
+      c.fillStyle = ph < 0.5 ? '#ffd25a' : '#f07a22';
+      c.fillRect(Math.round(x + Math.sin(ph * 9 + seed + i) * 2.5), Math.round(base - hh - ph * 10), 1, 1);
+    }
+  }
+  function drawRuinFires(c, strip, off, GY, W, t) {
+    const w = strip.width;
+    const shift = ((Math.round(off) % w) + w) % w;
+    RUIN_FIRES.forEach(([fx, h], i) => {
+      for (let x = fx - shift; x < W + 20; x += w) {
+        if (x > -20) drawFire(c, x, GY - FIRE_BASE, h, t, i * 1.7);
+      }
+    });
+  }
+  function brokenWall(c, rnd, x, w, h, GY) {
+    for (let i = 0; i < w; i += 4) {
+      const cut = Math.floor(rnd() * 14);
+      const top = GY - h + cut;
+      rect(c, '#2a2020', x + i, top - 1, 4, GY - top + 1); // contorno
+      rect(c, '#6a5a56', x + i, top, 4, GY - top);
+    }
+    for (let y = GY - h + 14; y < GY; y += 5) { // tijolos
+      for (let i = (y / 5) % 2 ? 0 : 5; i < w; i += 10) rect(c, '#5a4a47', x + i, y, 1, 4);
+      rect(c, '#5a4a47', x, y, w, 1);
+    }
+    for (let k = 0; k < 4; k++) blob(c, 'rgba(18, 8, 8, 0.45)', x + Math.floor(rnd() * w), GY - Math.floor(rnd() * h * 0.8), 4 + Math.floor(rnd() * 6)); // fuligem
+    let cx = x + Math.floor(rnd() * w); // rachadura
+    for (let y = GY - h + 16; y < GY - 6; y++) {
+      cx += Math.round(rnd() * 2 - 1);
+      rect(c, '#2a2020', cx, y, 1, 1);
+    }
+  }
+
+  function makeRuinsFar(GY) {
+    const W = 768;
+    const cv = canvas(W, GY);
+    const c = cv.getContext('2d');
+    const rnd = rng(7);
+    // céu de fim do mundo
+    const bands = ['#1e0a0e', '#2c0f12', '#3f1413', '#5a1c14', '#782814', '#963516', '#b24818', '#c85e1e', '#d97a2a'];
+    const bh = Math.ceil(GY / bands.length);
+    bands.forEach((col, i) => rect(c, col, 0, i * bh, W, bh));
+    blob(c, '#e8883a', 470, 70, 24); // sol vermelho baixo
+    blob(c, '#ffc46a', 470, 70, 18);
+    for (let y = 52; y < 92; y += 4) rect(c, '#c85e1e', 446, y, 48, 1);
+    for (let k = 0; k < 16; k++) blob(c, 'rgba(50, 32, 32, 0.6)', Math.floor(rnd() * W), 14 + Math.floor(rnd() * 40), 8 + Math.floor(rnd() * 12)); // fumaça
+    // cidade destruída ao fundo
+    for (let x = 0; x < W;) {
+      const bw = 14 + Math.floor(rnd() * 26);
+      const bhh = 16 + Math.floor(rnd() * 42);
+      rect(c, '#241418', x, GY - 30 - bhh, bw, bhh + 30);
+      for (let i = 0; i < bw; i += 3) rect(c, '#241418', x + i, GY - 30 - bhh - Math.floor(rnd() * 7), 3, 7);
+      for (let k = 0; k < 3; k++) if (rnd() < 0.6) rect(c, '#ff8a2a', x + 2 + Math.floor(rnd() * (bw - 4)), GY - 24 - Math.floor(rnd() * bhh), 1, 1);
+      x += bw + Math.floor(rnd() * 8);
+    }
+    // escada carbonizada, cortada no meio
+    for (let i = 0; i < 5; i++) {
+      const sx = 120 - (i + 1) * 12;
+      const sy = GY - (i + 1) * 10;
+      rect(c, '#1c1a1e', sx, sy, 12, GY - sy);
+      rect(c, '#4a4448', sx, sy, 12, 1);
+    }
+    for (let x = 64; x <= 120; x += 2) rect(c, '#151316', x, Math.round(GY - 26 - (120 - x) * (10 / 12)) + ((x / 2) % 3), 1, 2); // corrimão torto
+    // paredes da casa em pedaços
+    const walls = [[0, 54, 96], [136, 44, 70], [236, 70, 54], [380, 46, 80], [560, 60, 48], [672, 96, 92]];
+    for (const [x, w, h] of walls) brokenWall(c, rnd, x, w, h, GY);
+    // vigas caídas
+    for (const [x, y, len, dir] of [[150, 40, 46, 1], [300, 56, 40, -1], [600, 70, 44, 1]]) {
+      for (let i = 0; i < len; i++) rect(c, i % 9 === 0 ? '#1a120e' : '#3a2a22', x + i, y + Math.floor(i * 0.55) * dir, 3, 3);
+    }
+    // geladeira tombada
+    rect(c, '#2a2020', 255, GY - 15, 34, 15);
+    rect(c, '#7a7e84', 256, GY - 14, 32, 13);
+    rect(c, '#55595e', 270, GY - 14, 1, 13);
+    blob(c, 'rgba(18, 8, 8, 0.5)', 262, GY - 8, 5);
+    // portas de vidro arrebentadas
+    rect(c, '#141216', 440, 30, 3, GY - 30);
+    rect(c, '#141216', 496, 44, 3, GY - 44);
+    for (let i = 0; i < 26; i++) rect(c, '#141216', 443 + i * 2, 30 + i, 2, 2); // batente entortado
+    for (let k = 0; k < 10; k++) rect(c, 'rgba(200, 230, 240, 0.5)', 444 + Math.floor(rnd() * 56), GY - 2 - Math.floor(rnd() * 6), 2, 1); // cacos
+    // piscina tóxica no fundo
+    rect(c, '#3e6a2a', 520, GY - 16, 40, 8);
+    rect(c, '#6ab83a', 524, GY - 15, 8, 1);
+    // pôster do Iron Maiden sobreviveu (torto e chamuscado)
+    drawMaidenPoster(c, 700, 50);
+    blob(c, 'rgba(18, 8, 8, 0.55)', 732, 92, 5);
+    rect(c, '#6a5a56', 726, 88, 10, 8); // canto rasgado
+    // focos de incêndio
+    // (as chamas em si são animadas em drawRuinFires)
+    for (const [x] of RUIN_FIRES) {
+      // montes de entulho bem atrás da pista; o fogo queima em cima deles
+      rect(c, '#2a2020', x - 9, GY - 9, 19, 9);
+      rect(c, '#4a3c3a', x - 8, GY - 8, 17, 8);
+      rect(c, '#3a2e2c', x - 5, GY - FIRE_BASE, 11, 4);
+      rect(c, '#1a1212', x - 3, GY - FIRE_BASE, 7, 1); // brasa queimada
+    }
+    // poeira no ar
+    c.fillStyle = 'rgba(40, 14, 10, 0.22)';
+    c.fillRect(0, 0, W, GY);
+    return cv;
+  }
+
+  function makeRuinsMid() {
+    const W = 512;
+    const cv = canvas(W, 48);
+    const c = cv.getContext('2d');
+    const rnd = rng(99);
+    const colors = ['#7a2a2a', '#7a6a2a', '#2a5a3a', '#2a3a6a', '#5a2a6a'];
+    // bandeirinhas rasgadas: trechos de cordão que terminam pendurados
+    for (const [x0, len] of [[0, 90], [150, 70], [300, 110], [440, 60]]) {
+      const sag = (x) => Math.round(4 + 6 * Math.sin((Math.PI * (x - x0)) / (len * 1.6)));
+      for (let x = x0; x < x0 + len; x++) rect(c, '#2a2020', x, sag(x), 1, 1);
+      const endY = sag(x0 + len);
+      for (let y = endY; y < endY + 18; y++) rect(c, '#2a2020', x0 + len + Math.round(Math.sin(y / 3)), y, 1, 1);
+      for (let x = x0 + 4, i = 0; x < x0 + len - 4; x += 9, i++) {
+        if (rnd() < 0.25) continue; // bandeirinha arrancada
+        const y = sag(x + 3) + 1;
+        const h = rnd() < 0.4 ? 4 : 7; // algumas rasgadas
+        c.fillStyle = colors[i % colors.length];
+        for (let r = 0; r < h; r++) {
+          const half = Math.max(0, 3 - Math.floor(r / 2));
+          c.fillRect(x + 3 - half, y + r, half * 2 + (half ? 0 : 1), 1);
+        }
+      }
+    }
+    // fios soltando faísca
+    for (const x of [120, 268, 410]) {
+      for (let y = 0; y < 26; y++) rect(c, '#151316', x + Math.round(Math.sin(y / 4) * 2), y, 1, 1);
+      rect(c, '#ffe14a', x + 1, 26, 1, 1);
+      rect(c, '#ffb347', x - 1, 27, 1, 1);
+    }
+    // faixa queimada e torta, pendurada por um lado só
+    const ban = canvas(112, 16);
+    const b = ban.getContext('2d');
+    rect(b, '#1b1520', 0, 0, 112, 16);
+    rect(b, '#c9bba0', 1, 1, 110, 14);
+    rect(b, '#8a2a2a', 1, 1, 110, 2);
+    rect(b, '#8a2a2a', 1, 13, 110, 2);
+    b.fillStyle = '#2a1a1a';
+    b.font = `8px ${FONT}`;
+    b.textBaseline = 'top';
+    b.textAlign = 'center';
+    b.fillText('CONFRA 2026', 56, 4);
+    for (const [x, y, r] of [[18, 9, 4], [70, 4, 3], [98, 11, 5]]) { blob(b, 'rgba(20, 10, 10, 0.8)', x, y, r + 1); blob(b, '#000000', x, y, r - 1); }
+    rect(c, '#2a2020', 200, 0, 1, 20);
+    c.save();
+    c.translate(200, 20);
+    c.rotate(0.22);
+    c.drawImage(ban, -4, -2);
+    c.restore();
+    return cv;
+  }
+
+  function drawFloorRuins(c, off, GY, W, H) {
+    rect(c, '#3e3432', 0, GY, W, H - GY);
+    rect(c, '#1e1818', 0, GY, W, 1);
+    rect(c, '#2c2422', 0, GY + 1, W, 1);
+    const tile = 48;
+    const s = ((off % tile) + tile) % tile;
+    for (let x = -s, k = Math.floor(off / tile); x < W; x += tile, k++) {
+      let cx = Math.round(x) + 6 + ((k * 13) % 20); // rachaduras
+      for (let y = GY + 2; y < H; y++) {
+        cx += ((k * 7 + y) % 3) - 1;
+        rect(c, '#221c1a', cx, y, 1, 1);
+      }
+    }
+    const period = 416;
+    for (let i = 0; i < 30; i++) { // entulho e brasas
+      const x = ((((i * 97 + 13) - off) % period) + period) % period;
+      if (x >= W) continue;
+      const y = GY + 2 + ((i * 7) % (H - GY - 3));
+      const col = i % 7 === 0 ? '#ff6a2a' : i % 3 ? '#5a4e4a' : '#2a2222';
+      rect(c, col, Math.round(x), y, i % 4 ? 2 : 3, i % 5 ? 1 : 2);
+    }
+  }
+
   // repete uma faixa horizontalmente com deslocamento
   function drawStrip(c, strip, off, y, W) {
     const w = strip.width;
@@ -287,5 +488,5 @@
     for (; x < W; x += w) c.drawImage(strip, x, y);
   }
 
-  root.SCENERY = { makeFar, makeMid, drawFloor, drawStrip };
+  root.SCENERY = { makeFar, makeMid, drawFloor, drawStrip, makeRuinsFar, makeRuinsMid, drawFloorRuins, drawRuinFires };
 })(window);
