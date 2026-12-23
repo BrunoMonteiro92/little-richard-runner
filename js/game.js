@@ -7,6 +7,7 @@
 
   const W = 384;
   const H = 144;
+  const PH = 240; // altura do modo pratos (mais espaço pros arremessos)
   const GY = 128; // linha do chão
   const PX = 100; // x do Richard durante a corrida
   const FONT = '"Press Start 2P", monospace';
@@ -15,6 +16,7 @@
 
   const canvas = document.getElementById('game');
   const ctx = canvas.getContext('2d');
+  let RES = 1; // pixels do canvas por unidade do jogo (ver fit())
   const SP = window.SPRITES;
   const SFX = window.SFX;
   const SCN = window.SCENERY;
@@ -49,7 +51,9 @@
   const MODES = {
     normal: { label: 'NORMAL', mult: 1, color: '#3a7bd5' },
     hardcore: { label: 'HARDCORE', mult: 2, color: '#d42a2a' },
+    pratos: { label: 'PRATOS', mult: 1, color: '#2e8b57' }, // outro jogo: pegar e entregar pratos
   };
+  const MODE_ORDER = ['normal', 'hardcore', 'pratos'];
   const MODE_KEY = 'fugaDaNonna.modo';
 
   const OBSTACLES = [
@@ -85,17 +89,21 @@
     newRecord: false,
   };
   game.mode = 'normal';
-  try { if (localStorage.getItem(MODE_KEY) === 'hardcore') game.mode = 'hardcore'; } catch (e) { /* sem storage */ }
+  try {
+    const saved = localStorage.getItem(MODE_KEY);
+    if (MODES[saved]) game.mode = saved;
+  } catch (e) { /* sem storage */ }
   const mode = () => MODES[game.mode];
   const hard = () => game.mode === 'hardcore';
-  const hiKey = (m) => (m === 'hardcore' ? `${HI_KEY}.hardcore` : HI_KEY); // recorde separado por modo
+  const pratos = () => game.mode === 'pratos';
+  const hiKey = (m) => (m === 'normal' ? HI_KEY : `${HI_KEY}.${m}`); // recorde separado por modo
   function loadHi() {
     game.hi = 0;
     try { game.hi = Number(localStorage.getItem(hiKey(game.mode))) || 0; } catch (e) { /* sem storage */ }
   }
   loadHi();
 
-  const input = { jumpHeld: false, downHeld: false, jumpBuffer: 0 };
+  const input = { jumpHeld: false, downHeld: false, jumpBuffer: 0, left: false, right: false, targetX: null };
   let player, obstacles, projectiles, particles, popups = [], bonus, nonna, lucio, spawnDist, nextBonusAt, blockSpawn;
 
   function resetRun() {
@@ -130,6 +138,14 @@
     SFX.unlock();
     input.jumpHeld = true;
     input.jumpBuffer = 0.12;
+    if (pratos()) { // modo pratos: sem intro, começa direto no nível 1
+      if (game.state === 'title' || (game.state === 'over' && game.t > 0.7)) {
+        game.newRecord = false;
+        PR.start();
+        setState('play');
+      }
+      return;
+    }
     if (game.state === 'title') {
       resetRun();
       setState('intro');
@@ -144,6 +160,8 @@
 
   const JUMP_KEYS = new Set(['Space', 'ArrowUp', 'KeyW', 'Enter']);
   const DOWN_KEYS = new Set(['ArrowDown', 'KeyS']);
+  const LEFT_KEYS = new Set(['ArrowLeft', 'KeyA']);
+  const RIGHT_KEYS = new Set(['ArrowRight', 'KeyD']);
   window.addEventListener('keydown', (e) => {
     if (JUMP_KEYS.has(e.code)) {
       e.preventDefault();
@@ -153,21 +171,41 @@
       input.downHeld = true;
     } else if (e.code === 'KeyM') {
       toggleMute();
-    } else if (['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD', 'KeyH'].includes(e.code)) {
+    } else if (LEFT_KEYS.has(e.code) || RIGHT_KEYS.has(e.code) || e.code === 'KeyH') {
       e.preventDefault();
-      toggleMode();
+      if (pratos() && game.state === 'play') { // modo pratos: setas andam com o Lucio
+        if (LEFT_KEYS.has(e.code)) input.left = true;
+        if (RIGHT_KEYS.has(e.code)) input.right = true;
+      } else if (!e.repeat) {
+        toggleMode(LEFT_KEYS.has(e.code) ? -1 : 1);
+      }
     }
   });
   window.addEventListener('keyup', (e) => {
     if (JUMP_KEYS.has(e.code)) releaseJump();
     else if (DOWN_KEYS.has(e.code)) input.downHeld = false;
+    else if (LEFT_KEYS.has(e.code)) input.left = false;
+    else if (RIGHT_KEYS.has(e.code)) input.right = false;
   });
-  window.addEventListener('blur', () => { input.jumpHeld = false; input.downHeld = false; });
+  window.addEventListener('blur', () => { input.jumpHeld = false; input.downHeld = false; input.left = false; input.right = false; });
 
-  canvas.addEventListener('pointerdown', (e) => { e.preventDefault(); pressJump(); });
-  canvas.addEventListener('pointerup', releaseJump);
-  canvas.addEventListener('pointercancel', releaseJump);
-  canvas.addEventListener('pointerleave', releaseJump);
+  // modo pratos: o mouse (ou o dedo arrastando) leva o Lucio até aquele ponto
+  let pointerDown = false;
+  function aimAt(e) {
+    if (!pratos() || game.state !== 'play') return;
+    const r = canvas.getBoundingClientRect();
+    input.targetX = ((e.clientX - r.left) / r.width) * W;
+  }
+  canvas.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    pointerDown = true;
+    aimAt(e);
+    pressJump();
+  });
+  canvas.addEventListener('pointermove', (e) => { if (pointerDown || e.pointerType === 'mouse') aimAt(e); });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) {
+    canvas.addEventListener(ev, () => { pointerDown = false; releaseJump(); });
+  }
 
   function holdButton(id, down, up) {
     const el = document.getElementById(id);
@@ -176,17 +214,45 @@
     for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(ev, up);
     el.addEventListener('contextmenu', (e) => e.preventDefault());
   }
-  holdButton('btnJump', pressJump, releaseJump);
-  holdButton('btnDuck', () => { SFX.unlock(); input.downHeld = true; }, () => { input.downHeld = false; });
+  // no modo pratos os dois botões viram ◀ / ▶
+  const movingPratos = () => pratos() && game.state === 'play';
+  holdButton('btnJump',
+    () => { if (movingPratos()) { SFX.unlock(); input.right = true; input.targetX = null; } else pressJump(); },
+    () => { input.right = false; releaseJump(); });
+  holdButton('btnDuck',
+    () => {
+      SFX.unlock();
+      if (movingPratos()) { input.left = true; input.targetX = null; } else input.downHeld = true;
+    },
+    () => { input.left = false; input.downHeld = false; });
 
   const modeBtn = document.getElementById('btnMode');
+  const helpEl = document.getElementById('help');
+  const HELP = {
+    run: 'ESPAÇO / ↑ pula (segure p/ pular mais alto) · ↓ abaixa · ESQ / DIR troca o modo · M liga/desliga o som',
+    pratos: '← → ou o mouse movem o Luciorito · pegue os pratos (máx. 5) e leve pra Nonna · desvie do resto · M liga/desliga o som',
+  };
   function renderMode() {
     document.body.classList.toggle('hardcore', hard());
+    document.body.classList.toggle('pratos', pratos());
     if (modeBtn) modeBtn.textContent = `MODO: ${mode().label}`;
+    if (helpEl) helpEl.textContent = pratos() ? HELP.pratos : HELP.run;
+    const jumpBtn = document.getElementById('btnJump');
+    const duckBtn = document.getElementById('btnDuck');
+    if (jumpBtn) jumpBtn.textContent = pratos() ? 'DIR ▶' : '▲ PULAR';
+    if (duckBtn) duckBtn.textContent = pratos() ? '◀ ESQ' : '▼ ABAIXAR';
+    fit(); // o modo pratos usa a tela em alta resolução
   }
-  function toggleMode() {
-    if (game.state !== 'title' && game.state !== 'over') return; // não troca no meio da corrida
-    game.mode = hard() ? 'normal' : 'hardcore';
+  function toggleMode(dir = 1) {
+    if (game.state !== 'title' && game.state !== 'over') return; // não troca no meio da partida
+    const wasPratos = pratos();
+    const i = MODE_ORDER.indexOf(game.mode);
+    game.mode = MODE_ORDER[(i + dir + MODE_ORDER.length) % MODE_ORDER.length];
+    // a tela final de um jogo não serve pro outro: volta pra tela inicial
+    if (game.state === 'over' && wasPratos !== pratos()) {
+      setState('title');
+      game.ruined = false;
+    }
     if (game.state === 'over') game.ruined = hard(); // cenário acompanha o modo
     try { localStorage.setItem(MODE_KEY, game.mode); } catch (e) { /* sem storage */ }
     loadHi();
@@ -194,7 +260,7 @@
     SFX.unlock();
     if (hard()) SFX.warn(); else SFX.point();
   }
-  if (modeBtn) modeBtn.addEventListener('click', (e) => { e.currentTarget.blur(); toggleMode(); });
+  if (modeBtn) modeBtn.addEventListener('click', (e) => { e.currentTarget.blur(); toggleMode(1); });
   renderMode();
 
   const muteBtn = document.getElementById('btnMute');
@@ -406,6 +472,12 @@
     if (game.state === 'title') {
       game.scroll += 30 * dt;
       updateParticles(dt, 0);
+      return;
+    }
+
+    if (pratos()) {
+      if (game.state === 'play') PR.update(dt);
+      else PR.updateOver(dt);
       return;
     }
 
@@ -862,10 +934,13 @@
     }
   }
 
-  function drawHUD() {
+  function drawScore() {
     const flash = game.milestoneFlash > 0 && Math.floor(game.milestoneFlash * 8) % 2;
     txt(`HI ${pad5(game.hi)}`, W - 52, 4, { align: 'right', color: '#6d6470' });
     if (!flash) txt(pad5(game.score), W - 4, 4, { align: 'right', shadow: '#ffffff' });
+  }
+  function drawHUD() {
+    drawScore();
     let ly = 4;
     if (hard()) {
       txt('HARDCORE 2X', 4, ly, { color: '#ff4a3a', shadow: '#1b1520' });
@@ -1025,15 +1100,41 @@
   }
 
   function draw() {
-    ctx.imageSmoothingEnabled = false;
+    ctx.setTransform(RES, 0, 0, RES, 0, 0);
+    ctx.imageSmoothingEnabled = pratos();
     ctx.save();
     if (game.shake > 0) ctx.translate(Math.round(rand(-2, 2)), Math.round(rand(-2, 2)));
-    if (game.state === 'title') drawTitle();
+    if (pratos()) {
+      if (game.state === 'title') PR.drawTitle();
+      else if (game.state === 'play') PR.draw();
+      else PR.drawOver();
+    } else if (game.state === 'title') drawTitle();
     else if (game.state === 'intro') drawIntro();
     else if (game.state === 'play') drawPlay();
     else drawOver();
     ctx.restore();
   }
+
+  // ---------------------------------------------------------- modo pratos
+  function finishPratos(win) {
+    game.runMode = game.mode;
+    game.win = win;
+    game.newRecord = false;
+    if (game.score > game.hi) {
+      game.hi = Math.floor(game.score);
+      game.newRecord = true;
+      try { localStorage.setItem(hiKey(game.mode), String(game.hi)); } catch (e) { /* sem storage */ }
+    }
+    game.runHi = game.hi;
+    input.left = false;
+    input.right = false;
+    input.targetX = null;
+    if (win) SFX.win();
+    else SFX.over();
+    PR.onFinish(win);
+    setState('over');
+  }
+  const PR = window.makePratosMode({ ctx, W, H: PH, SFX, game, input, rand, pick, clamp, pad5, finish: finishPratos });
 
   // ---------------------------------------------------------------- loop
   let last = performance.now();
@@ -1054,12 +1155,27 @@
 
   // ------------------------------------------------- escala da tela (CSS)
   function fit() {
-    const maxW = Math.min(window.innerWidth - 16, 1536);
-    const maxH = window.innerHeight * (matchMedia('(pointer: coarse)').matches ? 0.55 : 0.78);
-    let scale = Math.min(maxW / W, maxH / H);
-    if (scale >= 2) scale = Math.floor(scale);
+    const touch = matchMedia('(pointer: coarse)').matches;
+    const h = pratos() ? PH : H;
+    let scale;
+    if (pratos()) { // traço vetorial: escala livre, ocupando a tela menos a ajuda e os botões
+      const maxW = Math.min(window.innerWidth - 32, 1920);
+      const maxH = touch ? window.innerHeight * 0.6 : window.innerHeight - 150;
+      scale = Math.max(1, Math.min(maxW / W, maxH / h));
+    } else { // pixel art: escala inteira pra manter os pixels nítidos
+      const maxW = Math.min(window.innerWidth - 16, 1536);
+      const maxH = window.innerHeight * (touch ? 0.55 : 0.78);
+      scale = Math.min(maxW / W, maxH / h);
+      if (scale >= 2) scale = Math.floor(scale);
+    }
     canvas.style.width = `${Math.floor(W * scale)}px`;
-    canvas.style.height = `${Math.floor(H * scale)}px`;
+    canvas.style.height = `${Math.floor(h * scale)}px`;
+    // pixel art usa 1 px por unidade; o traço cartunesco do modo pratos, a resolução da tela
+    RES = pratos() ? clamp(Math.ceil(scale * (window.devicePixelRatio || 1)), 2, 5) : 1;
+    if (canvas.width !== W * RES || canvas.height !== h * RES) {
+      canvas.width = W * RES;
+      canvas.height = h * RES;
+    }
   }
   window.addEventListener('resize', fit);
   fit();
@@ -1081,5 +1197,7 @@
     get obstacles() { return obstacles; },
     get projectiles() { return projectiles; },
     get nonna() { return nonna; },
+    pratos: PR,
+    get input() { return input; },
   };
 })();

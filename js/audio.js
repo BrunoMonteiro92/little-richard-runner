@@ -130,6 +130,31 @@
     bonus() {
       [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, 0.09, { vol: 0.05, delay: i * 0.06 }));
     },
+    // ---- modo pratos
+    catchPlate(n = 1) { // "tlim" de louça, mais agudo quanto maior a pilha
+      tone(1500 + n * 140, 0.06, { type: 'triangle', vol: 0.07 });
+      tone(2300 + n * 160, 0.05, { type: 'triangle', vol: 0.04, delay: 0.035 });
+    },
+    deliver() {
+      tone(660, 0.05, { vol: 0.045 });
+      tone(990, 0.08, { vol: 0.045, delay: 0.05 });
+    },
+    thud() { // coisa pesada caindo no chão
+      noise(0.2, { vol: 0.25, freq: 500, filter: 'lowpass' });
+      tone(110, 0.15, { type: 'triangle', vol: 0.12, to: 50 });
+    },
+    squash() { // Luciorito esmagado
+      noise(0.35, { vol: 0.4, freq: 600, filter: 'lowpass' });
+      tone(180, 0.35, { type: 'triangle', vol: 0.2, to: 50 });
+      tone(320, 0.3, { type: 'square', vol: 0.04, to: 110, delay: 0.18 });
+    },
+    levelUp() {
+      [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => tone(f, 0.1, { vol: 0.05, delay: i * 0.08 }));
+    },
+    win() {
+      [523, 523, 659, 784, 659, 784, 1047].forEach((f, i) => tone(f, i === 6 ? 0.4 : 0.12, { vol: 0.055, delay: i * 0.13 }));
+      [262, 330, 392, 523].forEach((f, i) => tone(f, 0.3, { type: 'triangle', vol: 0.06, delay: i * 0.26 }));
+    },
     over() {
       [392, 330, 262, 196].forEach((f, i) => tone(f, 0.16, { vol: 0.05, delay: 0.25 + i * 0.14 }));
     },

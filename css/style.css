@@ -96,3 +96,9 @@ body.hardcore #btnMode { background: #d42a2a; color: #fff3f0; box-shadow: 0 4px 
   overflow: hidden;
   clip: rect(0 0 0 0);
 }
+
+/* modo pratos */
+body.pratos .screen { box-shadow: 0 0 0 4px #2e8b57, 0 8px 0 4px #1d5c39; }
+body.pratos #btnMode { background: #2e8b57; color: #f3fff6; box-shadow: 0 4px 0 #1d5c39; }
+
+body.pratos canvas { image-rendering: auto; }

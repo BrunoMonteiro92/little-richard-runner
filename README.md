@@ -20,7 +20,18 @@ O recorde fica salvo no navegador.
 
 ### Modo hardcore
 
-Na tela inicial ou no game over, troque o modo com `←` / `→` (ou o botão **MODO**). No **hardcore** tudo corre com **2x a velocidade** e cada metro vale **2x os pontos**. A Nonna começa a arremessar mais cedo, a casa fica escura e avermelhada, e os olhos da Nonna e do Luciorito brilham vermelho de ódio. Cada modo tem o seu próprio recorde.
+Na tela inicial ou no game over, troque o modo com `←` / `→` (ou o botão **MODO**): NORMAL → HARDCORE → PRATOS. No **hardcore** tudo corre com **2x a velocidade** e cada metro vale **2x os pontos**. A Nonna começa a arremessar mais cedo, a casa fica escura e avermelhada, e os olhos da Nonna e do Luciorito brilham vermelho de ódio. Cada modo tem o seu próprio recorde.
+
+### Modo pratos
+
+Um jogo diferente, que não é corrida. O Little Richard, à esquerda, arremessa a louça da confra, e o Luciorito tem que pegar os pratos na cabeça e levar até a mesa da Nonna, à direita, onde ele entrega um de cada vez. Este modo tem visual próprio, em traço cartunesco (vetorial) no lugar da pixel art.
+
+- **Controles:** `←` / `→` ou o mouse (no celular, os botões ◀ / ▶ ou arrastar o dedo na tela).
+- **Limite:** ele aguenta **no máximo 5 pratos**. O sexto esmaga o Lucio e custa uma vida.
+- **Perigos:** o **cooler** cai perto do Richard, a **bigorna** cai longe e o **jarro de planta** cai no meio. Cada um que acerta o Lucio esmaga ele (com direito a balão de BANG!), custa uma vida e quebra os pratos que ele carregava.
+- **Vida extra:** o **monstrinho roxo** voa nos níveis 3 e 5 e dá +1 vida.
+- **Níveis:** são 5 (15, 20, 25, 30 e 35 pratos). O ritmo segue o Bean Counters original: no nível 1 vem um objeto por vez, depois até 2, 2, 3 e 4 ao mesmo tempo no ar, com o Richard jogando cada vez mais rápido. Os perigos entram um por nível (cooler, bigorna, jarro) e nunca vêm dois iguais juntos.
+- **Pontos:** pegar um prato vale 2, entregar vale 10, terminar um nível dá um bônus, e as vidas que sobram no final valem pontos extras.
 
 ## Rodando localmente
 
@@ -49,6 +60,9 @@ js/sprites.js     pixel art: paleta + matrizes de todos os sprites
 js/scenery.js     cenário com parallax (escada, cozinha, piscina, decoração da festa)
 js/audio.js       efeitos sonoros 8-bit (WebAudio)
 js/game.js        motor do jogo (estados, física, obstáculos, colisão, HUD)
+js/cartoon-art.js artes vetoriais (SVG) do modo pratos: Lucio, Richard, Nonna, objetos e cenário
+js/pratos.js      modo pratos (pegar e entregar os pratos pra Nonna)
+arte/             prévias das artes cartunescas (node arte/luciorito-cartoon/gerar.js)
 ```
 
 Para editar um personagem, altere as linhas dele em `js/sprites.js`: cada caractere é um pixel da paleta `PAL`, e `.` é transparente.
